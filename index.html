@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台灣房地產內容產生器</title>
+  <style>
+    body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#f5f7fb; margin:0; color:#1f2937; }
+    .wrap { max-width: 920px; margin: 24px auto; padding: 0 16px; }
+    .card { background:#fff; border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    .sub { color:#6b7280; margin-bottom: 16px; }
+    label { display:block; font-weight:600; margin: 10px 0 6px; }
+    input, textarea { width:100%; box-sizing:border-box; border:1px solid #d1d5db; border-radius:8px; padding:10px; font-size:15px; }
+    textarea { min-height: 72px; resize: vertical; }
+    button { margin-top:12px; width:100%; background:#2563eb; color:#fff; border:none; border-radius:8px; padding:11px; font-size:16px; cursor:pointer; }
+    button:hover { background:#1d4ed8; }
+    .error { color:#b91c1c; font-weight:600; margin-top:10px; white-space:pre-wrap; }
+    .section-title { font-weight:700; margin:0 0 8px; }
+    pre { margin:0; white-space:pre-wrap; line-height:1.55; font-family:inherit; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>台灣房地產內容產生器</h1>
+      <div class="sub">給非技術使用者：填好欄位，按一次「Generate」就能拿到短影音與社群文案。</div>
+
+      <label>1) property size</label>
+      <input id="size" placeholder="例如：29坪 或 995 sq ft" />
+
+      <label>2) layout</label>
+      <input id="layout" placeholder="例如：3房2廳2衛" />
+
+      <label>3) location</label>
+      <input id="location" placeholder="例如：汐止 福德一路" />
+
+      <label>4) key selling points</label>
+      <textarea id="points" placeholder="例如：採光佳 社區管理 三房空間 生活機能方便"></textarea>
+
+      <button id="generateBtn">Generate</button>
+      <div id="error" class="error"></div>
+    </div>
+
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const PROHIBITED_TERMS = [
+      "保證增值","穩賺不賠","保證獲利","獲利翻倍","零風險","穩賺",
+      "保證出租","保證滿租","最後機會","錯過不再","立即下訂",
+      "今天不買就沒了","買到賺到","秒殺","唯一釋出","絕版"
+    ];
+
+    const sections = [
+      "Hook",
+      "30-second video script",
+      "Scene suggestions",
+      "Subtitle version",
+      "Threads post",
+      "Facebook post",
+      "YouTube description"
+    ];
+
+    function normalizeSizeToPing(text) {
+      const lower = text.trim().toLowerCase();
+      const match = lower.match(/\d+(?:\.\d+)?/);
+      if (!match) return text.trim();
+      const value = parseFloat(match[0]);
+      if (lower.includes("sq ft") || lower.includes("square feet") || lower.includes("ft")) {
+        return `${(value / 35.5832).toFixed(1)}坪`;
+      }
+      return `${value}坪`;
+    }
+
+    function parsePoints(raw) {
+      const points = raw.split(/[\n,，\s]+/).map(x => x.trim()).filter(Boolean);
+      if (!points.length) throw new Error("請至少輸入一個 key selling point。");
+      for (const p of points) {
+        for (const t of PROHIBITED_TERMS) {
+          if (p.includes(t)) throw new Error(`亮點含不合規詞：${t}`);
+        }
+      }
+      return points;
+    }
+
+    function localContext(location) {
+      if (location.includes("汐止")) return "通勤往南港、內湖安排更順。";
+      if (location.includes("內湖")) return "科技園區生活圈成熟，通勤與採買都方便。";
+      if (location.includes("南港")) return "南港站與商辦生活圈完整，工作生活銜接好。";
+      return "周邊生活機能與通勤條件具彈性。";
+    }
+
+    function complianceCheck(allText) {
+      for (const t of PROHIBITED_TERMS) {
+        if (allText.includes(t)) throw new Error(`輸出觸發合規警示：${t}`);
+      }
+    }
+
+    function generateContent({size, layout, location, points}) {
+      const p1 = points[0] || "採光佳";
+      const p2 = points[1] || "空間規劃佳";
+      const p3 = points[2] || "生活機能方便";
+      const ping = normalizeSizeToPing(size);
+
+      const hook = `先別滑走，${location}這間${ping}、${layout}，住起來的生活感真的很到位。`;
+
+      const script = [
+        hook,
+        `格局是${layout}，動線順、空間分配實用。`,
+        `我會先看這三點：${p1}、${p2}、${p3}。`,
+        localContext(location),
+        "若想了解實際屋況與完整資料，歡迎私訊預約賞屋，現場感受最準。"
+      ].join("\n");
+
+      const scenes = [
+        `0-3秒｜外觀推進鏡頭：上字 ${location}`,
+        `3-8秒｜玄關進客廳：上字 ${ping} / ${layout}`,
+        "8-15秒｜客餐廳橫移：強調採光與空間感",
+        `15-23秒｜房間空間快切：展示 ${layout} 使用彈性`,
+        "23-30秒｜廚房衛浴陽台：補充生活機能",
+        "30-45秒｜客廳中景收尾：CTA + 合規提醒"
+      ].map(x => `- ${x}`).join("\n");
+
+      const subtitles = [
+        `${location} 精選 ${layout}`,
+        `${ping}｜${layout}`,
+        "採光佳・空間順",
+        "社區管理有感",
+        "生活機能到位",
+        "先收藏，再約看"
+      ].map(x => `- ${x}`).join("\n");
+
+      const threads = [
+        `${location}｜${ping}｜${layout}`,
+        "在地帶看重點整理：",
+        ...points.slice(0,4).map(x => `・${x}`),
+        "如果你在找重視居住感與機能平衡的物件，這戶可以先收藏。",
+        "若想了解實際屋況與完整資料，歡迎私訊預約賞屋，現場感受最準。",
+        "本內容為行銷資訊，實際屋況、坪數與權利內容以現場及正式文件為準。",
+        `#${location.split(/\s+/)[0] || "台灣"} #台灣房地產 #看屋筆記`
+      ].join("\n");
+
+      const facebook = [
+        `【${location} 精選住宅】`,
+        `室內約${ping}，格局${layout}。`,
+        `亮點：${points.join("、")}。`,
+        "整體適合重視空間效率與日常機能的自住客。",
+        "若想了解實際屋況與完整資料，歡迎私訊預約賞屋，現場感受最準。",
+        "本內容為行銷資訊，實際屋況、坪數與權利內容以現場及正式文件為準。"
+      ].join("\n");
+
+      const youtube = [
+        `【短影音帶看】${location}｜${ping}｜${layout}`,
+        "",
+        "本集重點：",
+        ...points.slice(0,5).map(x => `- ${x}`),
+        "",
+        "影片以 30–45 秒快節奏帶看，協助你快速判斷是否符合需求。",
+        "本影片不涉及任何保證性、誇大性或施壓成交語句，僅供看屋前參考。",
+        "若想了解實際屋況與完整資料，歡迎私訊預約賞屋，現場感受最準。",
+        "本內容為行銷資訊，實際屋況、坪數與權利內容以現場及正式文件為準。"
+      ].join("\n");
+
+      const content = [hook, script, scenes, subtitles, threads, facebook, youtube];
+      complianceCheck(content.join("\n"));
+      return content;
+    }
+
+    function render(content) {
+      const wrap = document.getElementById("results");
+      wrap.innerHTML = "";
+      sections.forEach((name, i) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `<div class="section-title">${i + 1}. ${name}</div><pre>${content[i]}</pre>`;
+        wrap.appendChild(card);
+      });
+    }
+
+    document.getElementById("generateBtn").addEventListener("click", () => {
+      const error = document.getElementById("error");
+      error.textContent = "";
+      try {
+        const size = document.getElementById("size").value.trim();
+        const layout = document.getElementById("layout").value.trim();
+        const location = document.getElementById("location").value.trim();
+        const pointsRaw = document.getElementById("points").value.trim();
+        if (!size || !layout || !location || !pointsRaw) {
+          throw new Error("請先填完所有欄位，再按 Generate。");
+        }
+        const points = parsePoints(pointsRaw);
+        const content = generateContent({ size, layout, location, points });
+        render(content);
+      } catch (e) {
+        error.textContent = e.message || String(e);
+      }
+    });
+  </script>
+</body>
+</html>
