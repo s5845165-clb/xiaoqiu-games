@@ -1,21 +1,33 @@
 #!/usr/bin/env python3
-"""台灣房地產行銷文案產生器（繁體中文、合規用語）。"""
+"""台灣房地產行銷內容系統（繁體中文、合規、CapCut 友善）。"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 SQFT_PER_PING = 35.5832
+
+# 擴充合規黑名單：避免誇大、保證獲利、施壓成交等風險語句
 PROHIBITED_TERMS = [
     "保證增值",
     "穩賺不賠",
+    "保證獲利",
+    "獲利翻倍",
+    "零風險",
+    "穩賺",
+    "保證出租",
+    "保證滿租",
     "最後機會",
     "錯過不再",
     "立即下訂",
+    "今天不買就沒了",
     "買到賺到",
+    "秒殺",
+    "唯一釋出",
+    "絕版",
 ]
 
 
@@ -25,6 +37,26 @@ class PropertyInput:
     layout: str
     location: str
     key_selling_points: list[str]
+
+
+@dataclass
+class StyleContent:
+    hook: str
+    video_script_30_45s: str
+    threads_post: str
+    facebook_post: str
+    youtube_description: str
+
+
+@dataclass
+class ContentBundle:
+    hook: dict[str, str]
+    video_script_30_45s: dict[str, str]
+    scene_suggestions_capcut: str
+    subtitle_style_capcut: str
+    threads_post: dict[str, str]
+    facebook_post: dict[str, str]
+    youtube_description: dict[str, str]
 
 
 def sanitize_points(points: list[str]) -> list[str]:
@@ -39,195 +71,238 @@ def sanitize_points(points: list[str]) -> list[str]:
 
 
 def normalize_size_to_ping(size_text: str) -> str:
-    """將輸入坪數標準化為「xx坪」。支援 'xx 坪'、'xx ping'、'xx sq ft'。"""
     text = size_text.strip().lower()
     numeric_match = re.search(r"\d+(?:\.\d+)?", text)
     if not numeric_match:
         return size_text.strip()
 
     value = float(numeric_match.group())
-
     if "sq ft" in text or "square feet" in text or "ft" in text:
-        ping_value = value / SQFT_PER_PING
-        return f"{ping_value:.1f}坪"
-
-    if "ping" in text or "坪" in text:
-        return f"{value:g}坪"
-
+        return f"{value / SQFT_PER_PING:.1f}坪"
     return f"{value:g}坪"
 
 
 def compliant_cta() -> str:
-    return "若想進一步了解格局與生活機能，歡迎私訊預約賞屋，實際感受空間尺度與採光。"
+    return "若想了解實際屋況與完整資料，歡迎私訊預約賞屋，現場感受最準。"
 
 
 def compliance_note() -> str:
-    return "本內容為物件行銷資訊，實際屋況與權狀資料以現場與正式文件為準。"
+    return "本內容為行銷資訊，實際屋況、坪數與權利內容以現場及正式文件為準。"
+
+
+def local_context(location: str) -> str:
+    if "汐止" in location:
+        return "通勤往南港、內湖的時間帶更好安排"
+    if "內湖" in location:
+        return "科技園區生活圈成熟，日常採買與通勤都方便"
+    if "南港" in location:
+        return "南港站與商辦生活圈完整，工作與生活銜接順"
+    return "周邊生活機能與通勤條件具備彈性"
 
 
 def build_location_hashtags(location: str) -> str:
-    tokens = [token for token in re.split(r"[\s、，,/]+", location) if token]
-    tags = [f"#{token}" for token in tokens[:2]]
-    tags.extend(["#房市觀察", "#看屋筆記"])
+    tokens = [t for t in re.split(r"[\s、，,/]+", location) if t]
+    tags = [f"#{t}" for t in tokens[:2]]
+    tags.extend(["#台灣房地產", "#看屋筆記"])
     return " ".join(tags)
 
 
-def build_video_script(data: PropertyInput) -> str:
-    points = "、".join(data.key_selling_points[:3])
-    lines = [
-        f"先別滑走！{data.location}這間{data.property_size_ping}三房，第一眼就很有感。",
-        f"格局是{data.layout}，動線俐落、空間分配剛剛好。",
-        f"重點三個：{points}。",
-        "節奏快、重點清楚，看完就能掌握這間房子的生活感。",
+def build_emotional_content(data: PropertyInput) -> StyleContent:
+    p1, p2, p3 = (data.key_selling_points + ["生活機能", "空間規劃", "居住舒適"])[0:3]
+    hook = f"先別滑走，{data.location}這間{data.property_size_ping}三房，真的有『回家就想待著』的感覺。"
+    video = "\n".join([
+        hook,
+        f"格局{data.layout}，從客廳到房間動線很順，不會有壓迫感。",
+        f"我最有感的三點是：{p1}、{p2}、{p3}。",
+        f"再加上{local_context(data.location)}，整體是很耐住、很耐看的配置。",
         compliant_cta(),
-    ]
-    return "\n".join(lines)
+    ])
+    threads = "\n".join([
+        f"{data.location}｜{data.property_size_ping}｜{data.layout}",
+        "這間是我近期帶看很有記憶點的一戶：",
+        "\n".join(f"・{p}" for p in data.key_selling_points[:4]),
+        "如果你想找的是住起來舒服、不是只看表面裝潢，這間值得先收藏。",
+        compliant_cta(),
+        compliance_note(),
+        build_location_hashtags(data.location),
+    ])
+    facebook = "\n".join([
+        f"【{data.location} 精選住宅】",
+        f"室內約{data.property_size_ping}，格局{data.layout}。",
+        f"亮點：{'、'.join(data.key_selling_points)}。",
+        "整體空間感與生活動線協調，適合重視居住舒適度的家庭客。",
+        compliant_cta(),
+        compliance_note(),
+    ])
+    youtube = "\n".join([
+        f"【情境帶看】{data.location}｜{data.property_size_ping}｜{data.layout}",
+        "",
+        "本集重點：",
+        "\n".join(f"- {p}" for p in data.key_selling_points),
+        "",
+        "影片以 30–45 秒快節奏帶看，幫你先掌握居住感與實用機能。",
+        compliant_cta(),
+        compliance_note(),
+    ])
+    return StyleContent(hook, video, threads, facebook, youtube)
 
 
-def build_opening_hook(data: PropertyInput) -> str:
-    return (
-        f"先別滑走！{data.location}這間{data.property_size_ping}、{data.layout}，"
-        "3秒帶你抓到最關鍵的居住亮點。"
-    )
+def build_rational_content(data: PropertyInput) -> StyleContent:
+    p1, p2, p3 = (data.key_selling_points + ["管理條件", "空間效率", "交通條件"])[0:3]
+    hook = f"3秒看重點：{data.location}、{data.property_size_ping}、{data.layout}，自住與長期持有邏輯都清楚。"
+    video = "\n".join([
+        hook,
+        f"第一，格局{data.layout}，坪效與使用分區明確。",
+        f"第二，核心亮點是{p1}、{p2}、{p3}。",
+        f"第三，{local_context(data.location)}，日常與通勤成本可控。",
+        "整體定位偏向穩健自住與中長期配置參考。",
+        compliant_cta(),
+    ])
+    threads = "\n".join([
+        f"{data.location}｜{data.property_size_ping}｜{data.layout}",
+        "理性版快速重點：",
+        "\n".join(f"・{p}" for p in data.key_selling_points[:4]),
+        "看點在於格局效率、管理條件與生活圈成熟度。",
+        compliant_cta(),
+        compliance_note(),
+        build_location_hashtags(data.location),
+    ])
+    facebook = "\n".join([
+        f"【{data.location} 理性分析版】",
+        f"產品條件：{data.property_size_ping}／{data.layout}。",
+        f"重點項目：{'、'.join(data.key_selling_points)}。",
+        "適合重視空間效率、管理品質與通勤可預期性的買方參考。",
+        compliant_cta(),
+        compliance_note(),
+    ])
+    youtube = "\n".join([
+        f"【理性帶看】{data.location}｜{data.property_size_ping}｜{data.layout}",
+        "",
+        "內容結構：",
+        "- 格局坪效與動線",
+        "- 物件亮點與管理條件",
+        "- 生活圈與通勤脈絡",
+        "",
+        "本影片不涉及保證獲利、誇大效益或施壓成交語句，僅供看屋前資訊參考。",
+        compliant_cta(),
+        compliance_note(),
+    ])
+    return StyleContent(hook, video, threads, facebook, youtube)
 
 
 def build_scene_suggestions(data: PropertyInput) -> str:
     scenes = [
-        f"0-3秒｜超廣角外觀推進鏡頭：畫面帶出「{data.location}」與社區入口。",
-        f"3-8秒｜玄關轉場到客廳：字幕疊加「{data.property_size_ping}／{data.layout}」。",
-        "8-15秒｜客餐廳橫移鏡頭：強調採光、動線與空間連貫。",
-        "15-22秒｜主臥＋衛浴快切：展示收納與日常使用機能。",
-        "22-27秒｜廚房與陽台定鏡：補充通風與生活便利性。",
-        "27-30秒｜回到客廳中景：收尾 CTA 與合規提醒字幕。",
+        f"0-3秒｜外觀推進（廣角）→ 上字：{data.location}",
+        f"3-8秒｜玄關進客廳（手持或穩定器）→ 上字：{data.property_size_ping} / {data.layout}",
+        "8-15秒｜客餐廳橫移鏡頭 → 強調採光與空間深度",
+        "15-23秒｜主臥、次臥快切 → 展示三房實際使用感",
+        "23-30秒｜廚房、衛浴、陽台細節鏡頭 → 補足機能說明",
+        "30-38秒｜窗景或社區動線 → 補充生活圈與交通脈絡",
+        "38-45秒｜回到客廳中景收尾 → CTA + 合規提醒",
     ]
-    return "\n".join(f"- {scene}" for scene in scenes)
+    return "\n".join(f"- {s}" for s in scenes)
 
 
 def build_subtitle_style(data: PropertyInput) -> str:
     lines = [
         f"{data.location} 精選三房",
         f"{data.property_size_ping}｜{data.layout}",
-        "採光佳・動線順",
-        "社區管理到位",
-        "三房空間好規劃",
-        "生活機能便利",
-        "預約賞屋請私訊",
+        "採光佳・空間順",
+        "社區管理有感",
+        "三房規劃更彈性",
+        "生活機能到位",
+        "先收藏，再約看",
     ]
     return "\n".join(f"- {line}" for line in lines)
 
 
-def build_threads_post(data: PropertyInput) -> str:
-    points = "\n".join(f"・{p}" for p in data.key_selling_points[:4])
-    lines = [
-        f"{data.location}｜{data.property_size_ping}｜{data.layout}",
-        "這間真的有記憶點，給你快速看重點：",
-        points,
-        "如果你在找兼顧通勤與生活機能的三房，這間可以先收藏。",
-        compliant_cta(),
-        compliance_note(),
-        build_location_hashtags(data.location),
-    ]
-    return "\n".join(lines)
+def generate_marketing_assets(data: PropertyInput) -> ContentBundle:
+    emotional = build_emotional_content(data)
+    rational = build_rational_content(data)
+    return ContentBundle(
+        hook={"emotional": emotional.hook, "rational": rational.hook},
+        video_script_30_45s={"emotional": emotional.video_script_30_45s, "rational": rational.video_script_30_45s},
+        scene_suggestions_capcut=build_scene_suggestions(data),
+        subtitle_style_capcut=build_subtitle_style(data),
+        threads_post={"emotional": emotional.threads_post, "rational": rational.threads_post},
+        facebook_post={"emotional": emotional.facebook_post, "rational": rational.facebook_post},
+        youtube_description={"emotional": emotional.youtube_description, "rational": rational.youtube_description},
+    )
 
 
-def build_facebook_post(data: PropertyInput) -> str:
-    points = "、".join(data.key_selling_points)
-    lines = [
-        f"【{data.location} 住宅精選】",
-        f"室內約{data.property_size_ping}，格局{data.layout}。",
-        f"特色重點：{points}。",
-        "整體節奏是「好整理、好居住、好運用」，特別適合重視日常機能的家庭。",
-        compliant_cta(),
-        compliance_note(),
-    ]
-    return "\n".join(lines)
-
-
-def build_youtube_description(data: PropertyInput) -> str:
-    bullets = "\n".join(f"- {p}" for p in data.key_selling_points)
-    lines = [
-        f"【3秒先看重點】{data.location}、{data.property_size_ping}、{data.layout}，這間主打實住與機能平衡。",
-        "",
-        "物件亮點：",
-        bullets,
-        "",
-        "影片以快節奏帶看，聚焦空間配置、採光通風與周邊機能，幫你快速判斷是否符合需求。",
-        compliant_cta(),
-        compliance_note(),
-        "",
-        "提醒：本影片不提供價格施壓、誇大不實或違規保證性用語。",
-    ]
-    return "\n".join(lines)
-
-
-def generate_marketing_assets(data: PropertyInput) -> dict[str, str]:
-    return {
-        "opening_hook_3s": build_opening_hook(data),
-        "scene_suggestions_capcut": build_scene_suggestions(data),
-        "subtitle_style_capcut": build_subtitle_style(data),
-        "video_script_30s": build_video_script(data),
-        "threads_post": build_threads_post(data),
-        "facebook_post": build_facebook_post(data),
-        "youtube_description": build_youtube_description(data),
-    }
-
-
-def render_human_readable_output(output: dict[str, str]) -> str:
+def render_human_readable_output(bundle: ContentBundle) -> str:
     sections = [
-        ("1. 開場Hook（前3秒）", output["opening_hook_3s"]),
-        ("2. 分鏡建議（CapCut）", output["scene_suggestions_capcut"]),
-        ("3. 字幕樣式（短句）", output["subtitle_style_capcut"]),
-        ("4. 30秒影片口播", output["video_script_30s"]),
-        ("5. Threads貼文", output["threads_post"]),
-        ("6. Facebook貼文", output["facebook_post"]),
-        ("7. YouTube說明", output["youtube_description"]),
+        ("1. Hook", f"【情感版】\n{bundle.hook['emotional']}\n\n【理性版】\n{bundle.hook['rational']}"),
+        ("2. 30秒影片口播", f"【情感版】\n{bundle.video_script_30_45s['emotional']}\n\n【理性版】\n{bundle.video_script_30_45s['rational']}"),
+        ("3. Scene Suggestions", bundle.scene_suggestions_capcut),
+        ("4. Subtitle Version", bundle.subtitle_style_capcut),
+        ("5. Threads貼文", f"【情感版】\n{bundle.threads_post['emotional']}\n\n【理性版】\n{bundle.threads_post['rational']}"),
+        ("6. Facebook貼文", f"【情感版】\n{bundle.facebook_post['emotional']}\n\n【理性版】\n{bundle.facebook_post['rational']}"),
+        ("7. YouTube說明", f"【情感版】\n{bundle.youtube_description['emotional']}\n\n【理性版】\n{bundle.youtube_description['rational']}"),
     ]
-    blocks = []
+    formatted = []
     for title, content in sections:
-        blocks.append(f"{title}\n{'-' * len(title)}\n{content.strip()}")
-    return "\n\n".join(blocks)
+        formatted.append(f"{title}\n{'-' * len(title)}\n{content.strip()}")
+    return "\n\n".join(formatted)
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="產生台灣房地產行銷文案（繁體中文、合規）")
-    parser.add_argument(
-        "--property-size",
-        required=True,
-        help="坪數（例如 28 坪 或 995 sq ft；輸出將統一為坪）",
-    )
-    parser.add_argument("--layout", required=True, help="例如：3房2廳2衛")
-    parser.add_argument("--location", required=True, help="例如：新北市汐止區")
-    parser.add_argument(
-        "--key-selling-points",
-        required=True,
-        nargs="+",
-        help="物件亮點，範例：--key-selling-points '近台鐵汐科站' '前後陽台' '採光佳'",
-    )
-    parser.add_argument(
-        "--format",
-        choices=["json", "text"],
-        default="text",
-        help="輸出格式：text 或 json",
-    )
+    parser = argparse.ArgumentParser(description="台灣房地產內容系統（合規 + CapCut）")
+    parser.add_argument("--property-size", help="例如：29坪 或 995 sq ft")
+    parser.add_argument("--layout", help="例如：3房2廳2衛")
+    parser.add_argument("--location", help="例如：汐止 福德一路")
+    parser.add_argument("--key-selling-points", nargs="+", help="例如：採光佳 社區管理 三房空間 生活機能方便")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    parser.add_argument("--interactive", action="store_true", help="啟用表單式輸入")
     return parser.parse_args()
 
 
-def main() -> None:
-    args = parse_args()
-    data = PropertyInput(
+def prompt_for_input() -> PropertyInput:
+    print("請依序輸入物件資料（表單模式）")
+    property_size = input("- 坪數（例如 29坪）: ").strip()
+    layout = input("- 格局（例如 3房2廳2衛）: ").strip()
+    location = input("- 地點（例如 汐止 福德一路）: ").strip()
+    points = input("- 物件亮點（以空白分隔）: ").strip().split()
+    return PropertyInput(
+        property_size_ping=normalize_size_to_ping(property_size),
+        layout=layout,
+        location=location,
+        key_selling_points=sanitize_points(points),
+    )
+
+
+def collect_input_from_args(args: argparse.Namespace) -> PropertyInput:
+    missing = [
+        field
+        for field, value in [
+            ("--property-size", args.property_size),
+            ("--layout", args.layout),
+            ("--location", args.location),
+            ("--key-selling-points", args.key_selling_points),
+        ]
+        if not value
+    ]
+    if missing:
+        raise ValueError(f"缺少必要參數：{', '.join(missing)}。或可改用 --interactive。")
+
+    return PropertyInput(
         property_size_ping=normalize_size_to_ping(args.property_size),
         layout=args.layout.strip(),
         location=args.location.strip(),
         key_selling_points=sanitize_points(args.key_selling_points),
     )
 
-    output = generate_marketing_assets(data)
+
+def main() -> None:
+    args = parse_args()
+    data = prompt_for_input() if args.interactive else collect_input_from_args(args)
+    bundle = generate_marketing_assets(data)
 
     if args.format == "json":
-        print(json.dumps(output, indent=2, ensure_ascii=False))
+        print(json.dumps(asdict(bundle), indent=2, ensure_ascii=False))
         return
 
-    print(render_human_readable_output(output))
+    print(render_human_readable_output(bundle))
 
 
 if __name__ == "__main__":
